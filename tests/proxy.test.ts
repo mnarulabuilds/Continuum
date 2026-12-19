@@ -10,6 +10,8 @@ process.env.CACHE_DIR = cacheDir;
 process.env.ANALYTICS_FILE = path.join(cacheDir, "analytics.json");
 process.env.REDIS_ENABLED = "false";
 process.env.RATE_LIMIT_MAX = "1000";
+process.env.ALLOW_PRIVATE_ORIGINS = "true";
+process.env.NODE_ENV = "test";
 
 const { handleRequest } = await import("../src/proxy.js");
 const { domainManager } = await import("../src/domainManager.js");

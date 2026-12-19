@@ -14,6 +14,7 @@ services:
       CLUSTER_ENABLED: "true"
       TRUST_PROXY: "true"
       PROMETHEUS_ENABLED: "true"
+      # Reachable on the Compose network only; 9090 is not published to the host.
       PROMETHEUS_HOST: "0.0.0.0"
       PROMETHEUS_PORT: 9090
     depends_on:
@@ -40,6 +41,8 @@ services:
       --maxmemory-policy allkeys-lru
       --save 60 1000
       --appendonly yes
+    expose:
+      - "6379"
     volumes:
       - redis-data:/data
     networks:
@@ -72,7 +75,7 @@ services:
   prometheus:
     image: prom/prometheus:latest
     ports:
-      - "9091:9090"
+      - "127.0.0.1:9091:9090"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus-alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -89,9 +92,9 @@ services:
   grafana:
     image: grafana/grafana:latest
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - grafana-data:/var/lib/grafana

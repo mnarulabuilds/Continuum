@@ -4,6 +4,7 @@ import { domainManager } from "./domainManager.js";
 import { logger } from "./logger.js";
 import { config } from "./config.js";
 import type { DomainConfig } from "./domainManager.js";
+import { resolveOriginTarget } from "./originSafety.js";
 
 let intervalId: ReturnType<typeof setInterval> | null = null;
 
@@ -39,19 +40,29 @@ async function checkAllOrigins(): Promise<void> {
     }
 }
 
-function pingOrigin(urlStr: string): Promise<boolean> {
-    return new Promise((resolve) => {
-        try {
-            const url = new URL(urlStr);
-            const transport = url.protocol === "https:" ? https : http;
-            const req = transport.get(urlStr, { timeout: config.healthCheck.timeout }, (res) => {
+async function pingOrigin(urlStr: string): Promise<boolean> {
+    try {
+        const target = await resolveOriginTarget(urlStr);
+        const transport = target.protocol === "https:" ? https : http;
+        return await new Promise((resolve) => {
+            const req = transport.request({
+                hostname: target.address,
+                family: target.family,
+                port: target.port,
+                path: "/",
+                method: "GET",
+                headers: { host: target.hostHeader },
+                timeout: config.healthCheck.timeout,
+                ...(target.protocol === "https:" ? { servername: target.hostname } : {}),
+            }, (res) => {
                 res.resume();
                 resolve((res.statusCode ?? 500) >= 200 && (res.statusCode ?? 500) < 400);
             });
             req.on("error", () => resolve(false));
             req.on("timeout", () => { req.destroy(); resolve(false); });
-        } catch {
-            resolve(false);
-        }
-    });
+            req.end();
+        });
+    } catch {
+        return false;
+    }
 }

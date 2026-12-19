@@ -1,0 +1,28 @@
+groups:
+  - name: continuum
+    rules:
+      - alert: ContinuumHighErrorRate
+        expr: |
+          sum(rate(continuum_http_requests_total{status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(continuum_http_requests_total[5m])), 0.001)
+          > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Continuum 5xx rate is above 5%
+      - alert: ContinuumWafBlocksSpike
+        expr: sum(rate(continuum_waf_blocked_requests_total[5m])) > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Continuum WAF blocks increased sharply
+      - alert: ContinuumOriginLatencyHigh
+        expr: histogram_quantile(0.95, sum(rate(continuum_origin_response_time_seconds_bucket[5m])) by (le, domain)) > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Continuum origin p95 latency is above 5 seconds

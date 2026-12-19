@@ -1,11 +1,11 @@
 {
-  "totalRequests": 9,
+  "totalRequests": 10,
   "hits": 1,
   "misses": 5,
-  "errors": 1,
+  "errors": 2,
   "blocked": 2,
   "bandwidth": 1099,
-  "lastUpdate": 1794652151016,
+  "lastUpdate": 1797686411041,
   "history": [
     {
       "timestamp": 1794652140000,
@@ -14,6 +14,14 @@
       "errors": 1,
       "blocked": 2,
       "bandwidth": 1099
+    },
+    {
+      "timestamp": 1797686400000,
+      "hits": 0,
+      "misses": 0,
+      "errors": 1,
+      "blocked": 0,
+      "bandwidth": 0
     }
   ],
   "domains": {
@@ -48,10 +56,18 @@
       "errors": 0,
       "blocked": 0,
       "bandwidth": 30
+    },
+    "localhost": {
+      "totalRequests": 1,
+      "hits": 0,
+      "misses": 0,
+      "errors": 1,
+      "blocked": 0,
+      "bandwidth": 0
     }
   },
   "regions": {
-    "US": 9
+    "US": 10
   },
   "urlStats": {
     "/index.html": {
@@ -129,6 +145,17 @@
       "bandwidth": 30,
       "regions": {
         "US": 2
+      }
+    },
+    "/favicon.ico": {
+      "total": 1,
+      "hits": 0,
+      "misses": 0,
+      "errors": 1,
+      "blocked": 0,
+      "bandwidth": 0,
+      "regions": {
+        "US": 1
       }
     }
   }

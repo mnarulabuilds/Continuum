@@ -12,5 +12,15 @@
     "edgeRules": [],
     "blockedIPs": [],
     "createdAt": "2026-11-14T10:39:32.741Z"
+  },
+  "uber.com": {
+    "hostname": "uber.com",
+    "origin": "https://www.google.com",
+    "plan": "free",
+    "active": true,
+    "wafRules": [],
+    "edgeRules": [],
+    "blockedIPs": [],
+    "createdAt": "2026-12-19T13:21:27.789Z"
   }
 }

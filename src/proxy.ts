@@ -15,6 +15,7 @@ import { checkWAF } from "./waf.js";
 import { executeEdgeRule } from "./edgeEngine.js";
 import { createRedisClient, type RedisClient } from "./redisClient.js";
 import { originResponseTime, rateLimitExceeded, wafBlockedRequests } from "./metrics.js";
+import { resolveOriginTarget } from "./originSafety.js";
 
 type CacheMetadata = { headers: Record<string, string | string[]>; statusCode: number; expiresAt: number };
 const brotliCompress = promisify(zlib.brotliCompress);
@@ -175,11 +176,18 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
 }
 
 async function requestOrigin(req: IncomingMessage, res: ServerResponse, origin: string, hostname: string, key: string): Promise<void> {
-    const originUrl = new URL(origin);
-    const transport = originUrl.protocol === "https:" ? https : http;
+    let target;
+    try {
+        target = await resolveOriginTarget(origin);
+    } catch (error) {
+        logger.warn("Origin rejected", { hostname, origin, error: error instanceof Error ? error.message : "unknown" });
+        sendGatewayError(res, 502, "Bad Gateway");
+        return;
+    }
+    const transport = target.protocol === "https:" ? https : http;
     const headers = removeHopByHopHeaders(req.headers);
     delete headers.host;
-    headers.host = originUrl.host;
+    headers.host = target.hostHeader;
     headers["x-forwarded-for"] = clientIp(req);
     headers["x-forwarded-host"] = req.headers.host ?? "";
     headers["x-forwarded-proto"] = "encrypted" in req.socket && req.socket.encrypted ? "https" : "http";
@@ -194,7 +202,16 @@ async function requestOrigin(req: IncomingMessage, res: ServerResponse, origin: 
             originResponseTime.observe({ domain: hostname, status_code: String(statusCode) }, (performance.now() - originStartedAt) / 1_000);
         };
         const finish = () => { if (!completed) { completed = true; resolve(); } };
-        const proxyRequest = transport.request({ hostname: originUrl.hostname, port: originUrl.port || undefined, path: req.url, method: req.method, headers, timeout: config.originTimeoutMs }, (originResponse) => {
+        const proxyRequest = transport.request({
+            hostname: target.address,
+            family: target.family,
+            port: target.port,
+            path: req.url,
+            method: req.method,
+            headers,
+            timeout: config.originTimeoutMs,
+            ...(target.protocol === "https:" ? { servername: target.hostname } : {}),
+        }, (originResponse) => {
             const statusCode = originResponse.statusCode ?? 502;
             const responseHeaders = cachedHeaders(originResponse.headers);
             const declaredLength = Number(originResponse.headers["content-length"] ?? 0);

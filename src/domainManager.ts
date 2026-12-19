@@ -4,6 +4,7 @@ import { URL } from "node:url";
 import { config } from "./config.js";
 import { isSafeHostname } from "./http.js";
 import { logger } from "./logger.js";
+import { assertOriginHostAllowed } from "./originSafety.js";
 import { createRedisClient, type RedisClient } from "./redisClient.js";
 
 export type Origin = string | string[];
@@ -67,6 +68,7 @@ function validateOrigin(value: unknown): string {
     if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) {
         throw new Error("origin must be an http(s) origin without credentials or a path");
     }
+    assertOriginHostAllowed(origin.hostname);
     return origin.origin;
 }
 

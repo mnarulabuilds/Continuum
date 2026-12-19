@@ -17,6 +17,17 @@ describe("domain manager", () => {
         );
     });
 
+    it("rejects loopback and metadata origins", async () => {
+        await assert.rejects(
+            () => domainManager.addDomain("private-origin.example.com", "http://127.0.0.1:8080"),
+            /public http\(s\) origin/,
+        );
+        await assert.rejects(
+            () => domainManager.addDomain("metadata-origin.example.com", "http://169.254.169.254"),
+            /public http\(s\) origin/,
+        );
+    });
+
     it("adds and removes domains", async () => {
         const hostname = `test-${Date.now()}.example.com`;
         const created = await domainManager.addDomain(hostname, "https://origin.example.com", {

@@ -5,3 +5,7 @@ cache-data
 .DS_Store
 .agent
 .gemini
+.env
+.env.*
+certs
+*.pem

@@ -6,7 +6,8 @@ import { logger } from "./logger.js";
 import { domainManager } from "./domainManager.js";
 import { checkWAF } from "./waf.js";
 import { config } from "./config.js";
-import { hostnameFromRequest } from "./http.js";
+import { hostnameFromRequest, removeHopByHopHeaders } from "./http.js";
+import { resolveOriginTarget } from "./originSafety.js";
 
 type ProxyServer = HttpServer | HttpsServer | Http2SecureServer;
 
@@ -55,8 +56,15 @@ export class WebSocketProxy {
                 clientWs.close(1008, "Domain not configured");
                 return;
             }
-            const wsOrigin = `${originUrl.replace(/^http/, "ws")}${req.url ?? ""}`;
-            const originWs = new WebSocket(wsOrigin, { headers: { ...req.headers, host: new URL(originUrl).hostname } });
+            const target = await resolveOriginTarget(originUrl);
+            const addressHost = target.family === 6 ? `[${target.address}]` : target.address;
+            const wsOrigin = `${target.protocol === "https:" ? "wss" : "ws"}://${addressHost}:${target.port}${req.url ?? ""}`;
+            const headers = removeHopByHopHeaders(req.headers);
+            headers.host = target.hostHeader;
+            const originWs = new WebSocket(wsOrigin, {
+                headers,
+                ...(target.protocol === "https:" ? { servername: target.hostname } : {}),
+            });
             this.activeConnections.set(connectionId, { client: clientWs, origin: originWs, hostname, connectedAt: Date.now() });
             this.setupForwarding(clientWs, originWs, connectionId);
         } catch (error) {

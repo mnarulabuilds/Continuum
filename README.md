@@ -9,7 +9,7 @@
 
 **A production-ready, enterprise-grade Content Delivery Network (CDN) platform built with Node.js**
 
-[Features](#-features) • [Quick Start](#-quick-start) • [Documentation](#-documentation) • [Architecture](#-architecture) • [API Reference](#-api-reference)
+[Features](#-features) • [Quick Start](#-quick-start) • [Documentation](#-documentation) • [Architecture](#-architecture) • [API Reference](#-api-reference) • [Production](./PRODUCTION.md)
 
 </div>
 
@@ -283,13 +283,14 @@ git clone https://github.com/yourusername/continuum-cdn.git
 cd continuum-cdn
 
 # Install dependencies (use Command Prompt on Windows)
-npm install
+cp .env.example .env
+npm ci
 
 # Start the server
-npm start
+npm run dev
 
 # Access the platform
-open http://localhost:5000
+open http://localhost:4000
 ```
 
 ### First Steps
@@ -369,18 +370,14 @@ Request → Redis Cache (Hot)
 ### Complete Documentation Set
 
 - **[README.md](./README.md)** - This file (overview and features)
-- **[QUICKSTART_V2.md](./QUICKSTART_V2.md)** - Quick start guide for v2.0
-- **[PRODUCTION_DEPLOYMENT.md](./PRODUCTION_DEPLOYMENT.md)** - Complete deployment guide
-- **[IMPLEMENTATION_SUMMARY.md](./IMPLEMENTATION_SUMMARY.md)** - Technical implementation details
-- **[CDN_ANALYSIS.md](./CDN_ANALYSIS.md)** - Architecture and technical analysis
-- **[ENHANCEMENT_COMPLETE.md](./ENHANCEMENT_COMPLETE.md)** - v2.0 enhancement summary
+- **[PRODUCTION.md](./PRODUCTION.md)** - Local run, production deploy, and security decisions
 
 ### Quick Links
 
 - [Installation Guide](#installation)
 - [Configuration Reference](#-configuration)
 - [API Documentation](#-api-reference)
-- [Deployment Guide](./PRODUCTION_DEPLOYMENT.md)
+- [Deployment Guide](./PRODUCTION.md)
 - [Monitoring Setup](#-monitoring)
 
 ---
@@ -415,6 +412,7 @@ LOG_FORMAT=text
 
 # Security
 ADMIN_WHITELIST_IPS=
+ADMIN_EMAIL_ALLOWLIST=admin@example.com
 SESSION_SECRET=change-this-in-production
 
 # SMTP (for OTP emails)
@@ -445,7 +443,7 @@ ANALYTICS_ENABLED=true
 
 ### Configuration Options
 
-See [PRODUCTION_DEPLOYMENT.md](./PRODUCTION_DEPLOYMENT.md) for complete configuration reference with 100+ options.
+See [PRODUCTION.md](./PRODUCTION.md) for local run, deployment, and the environment variables the process actually reads. Current auth uses `SESSION_SECRET` and `ADMIN_EMAIL_ALLOWLIST`.
 
 ---
 
@@ -647,7 +645,7 @@ Deploy with monitoring stack:
 docker-compose -f docker-compose.production.yml --profile monitoring up -d
 ```
 
-Access Grafana at: `http://localhost:3000` (admin/admin)
+Access Grafana at: `http://127.0.0.1:3000` using `GRAFANA_PASSWORD`. The monitoring ports bind to localhost.
 
 ---
 
@@ -689,31 +687,19 @@ curl http://localhost:9090/metrics
 
 ### Production Deployment
 
-See **[PRODUCTION_DEPLOYMENT.md](./PRODUCTION_DEPLOYMENT.md)** for complete deployment guide including:
-
-- Docker deployment
-- Native deployment with PM2
-- SSL/TLS configuration
-- Monitoring setup
-- Security hardening
-- Backup strategies
-- Troubleshooting
+See **[PRODUCTION.md](./PRODUCTION.md)** for local run, Docker deployment, TLS, monitoring, and security decisions.
 
 ### Quick Production Deploy
 
 ```bash
-# Copy production environment
-cp .env.production .env
-
-# Edit with your settings
-nano .env
-
-# Deploy with Docker
-docker-compose -f docker-compose.production.yml up -d
-
-# Check status
-docker-compose -f docker-compose.production.yml ps
+cp .env.production.example .env.production
+# Fill SESSION_SECRET, ADMIN_EMAIL_ALLOWLIST, SMTP or Google OAuth, and GRAFANA_PASSWORD
+export GRAFANA_PASSWORD='a-strong-password'
+docker compose -f docker-compose.production.yml up -d --build
+docker compose -f docker-compose.production.yml ps
 ```
+
+If certificate files were previously committed, rotate those keys. `certs/` is ignored going forward.
 
 ---
 
@@ -843,10 +829,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## 📞 Support
 
 ### Documentation
-- [Quick Start Guide](./QUICKSTART_V2.md)
-- [Production Deployment](./PRODUCTION_DEPLOYMENT.md)
-- [Implementation Details](./IMPLEMENTATION_SUMMARY.md)
-- [Architecture Analysis](./CDN_ANALYSIS.md)
+- [Production guide](./PRODUCTION.md)
 
 ### Community
 - GitHub Issues: [Report bugs or request features](https://github.com/yourusername/continuum-cdn/issues)

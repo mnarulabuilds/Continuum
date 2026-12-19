@@ -1,5 +1,8 @@
-import sharp, { AvailableFormatInfo, FormatEnum } from "sharp";
+import sharp, { FormatEnum } from "sharp";
+import { config } from "./config.js";
 import { logger } from "./logger.js";
+
+export const MAX_IMAGE_INPUT_PIXELS = 25_000_000;
 
 export type ImageOptimizationParams = {
     width?: string | null;
@@ -21,10 +24,28 @@ function parseDimension(value: string | null | undefined): number | undefined {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
+export function maxImageInputBytes(): number {
+    return config.optimization.maxImageSize * 1024 * 1024;
+}
+
+export function exceedsImageLimits(buffer: Buffer, width?: number, height?: number): boolean {
+    if (buffer.length > maxImageInputBytes()) return true;
+    if (width && height && width * height > MAX_IMAGE_INPUT_PIXELS) return true;
+    return false;
+}
+
 export async function optimizeImage(buffer: Buffer, params: ImageOptimizationParams): Promise<OptimizedImage> {
     try {
-        let pipeline = sharp(buffer);
+        if (exceedsImageLimits(buffer)) {
+            logger.warn("Image optimization skipped because the input exceeds size limits", { bytes: buffer.length });
+            return { buffer, format: null, contentType: null };
+        }
+        let pipeline = sharp(buffer, { limitInputPixels: MAX_IMAGE_INPUT_PIXELS, sequentialRead: true, failOn: "truncated" });
         const metadata = await pipeline.metadata();
+        if (exceedsImageLimits(buffer, metadata.width, metadata.height)) {
+            logger.warn("Image optimization skipped because the input exceeds pixel limits", { width: metadata.width, height: metadata.height });
+            return { buffer, format: null, contentType: null };
+        }
         const width = parseDimension(params.width);
         const height = parseDimension(params.height);
         const quality = parseDimension(params.quality) ?? 80;

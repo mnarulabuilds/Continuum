@@ -4,13 +4,19 @@ import cookie from "cookie";
 import { OAuth2Client } from "google-auth-library";
 import nodemailer from "nodemailer";
 import { config } from "./config.js";
-import { readJsonBody, sendJson } from "./http.js";
+import { clientIp, readJsonBody, sendJson } from "./http.js";
 import { logger } from "./logger.js";
 import { createRedisClient, type RedisClient } from "./redisClient.js";
 
 const sessionTtlSeconds = 24 * 60 * 60;
 const otpTtlSeconds = 5 * 60;
 const oauthStateTtlSeconds = 10 * 60;
+const otpSendWindowSeconds = 15 * 60;
+const otpSendMaxPerIp = 8;
+const otpSendMaxPerEmail = 3;
+const otpVerifyMaxPerEmail = 5;
+const otpVerifyMaxPerIp = 20;
+const otpLockSeconds = 15 * 60;
 const cookieName = "Continuum_session";
 type RecordValue = { value: string; expiresAt: number };
 const localStore = new Map<string, RecordValue>();
@@ -66,6 +72,35 @@ async function remove(kind: string, key: string): Promise<void> {
     localStore.delete(storageKey);
 }
 
+async function increment(kind: string, key: string, ttlSeconds: number): Promise<number> {
+    const storageKey = storeKey(kind, key);
+    if (redis && redisConnected) {
+        const count = await redis.incr(storageKey);
+        if (count === 1) await redis.pexpire(storageKey, ttlSeconds * 1_000);
+        return count;
+    }
+    if (config.isProduction) throw new Error("Authentication storage is unavailable");
+    const record = localStore.get(storageKey);
+    const now = Date.now();
+    if (!record || record.expiresAt <= now) {
+        localStore.set(storageKey, { value: "1", expiresAt: now + ttlSeconds * 1_000 });
+        return 1;
+    }
+    const next = Number(record.value) + 1;
+    record.value = String(next);
+    return next;
+}
+
+async function isOtpLocked(email: string): Promise<boolean> {
+    return Boolean(await get("otp-lock", email));
+}
+
+async function recordFailedOtp(email: string, ip: string): Promise<void> {
+    const emailFailures = await increment("otp-fail-email", email, otpLockSeconds);
+    await increment("otp-fail-ip", ip, otpLockSeconds);
+    if (emailFailures >= otpVerifyMaxPerEmail) await put("otp-lock", email, "1", otpLockSeconds);
+}
+
 function sessionCookie(sessionId: string): string {
     return cookie.serialize(cookieName, sessionId, {
         httpOnly: true, secure: config.security.cookieSecure, sameSite: "lax", maxAge: sessionTtlSeconds, path: "/",
@@ -97,9 +132,24 @@ export function requireAuth(_req: IncomingMessage, res: ServerResponse): void {
 
 export async function sendLoginOTP(req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
+        const ip = clientIp(req) || "unknown";
+        const sendCountIp = await increment("otp-send-ip", ip, otpSendWindowSeconds);
+        if (sendCountIp > otpSendMaxPerIp) {
+            sendJson(res, 429, { success: false, error: "Too many login attempts" });
+            return;
+        }
         const body = await readJsonBody(req);
         const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-        if (!isValidEmail(email) || !isAuthorizedEmail(email)) { sendJson(res, 403, { success: false, error: "Login is not permitted" }); return; }
+        if (!isValidEmail(email)) { sendJson(res, 400, { success: false, error: "Unable to process login request" }); return; }
+        const sendCountEmail = await increment("otp-send-email", email, otpSendWindowSeconds);
+        if (sendCountEmail > otpSendMaxPerEmail || await isOtpLocked(email)) {
+            sendJson(res, 429, { success: false, error: "Too many login attempts" });
+            return;
+        }
+        if (!isAuthorizedEmail(email)) {
+            sendJson(res, 200, { success: true });
+            return;
+        }
         const otp = crypto.randomInt(100_000, 1_000_000).toString();
         await put("otp", email, otpHash(email, otp), otpTtlSeconds);
         if (transporter) {
@@ -119,12 +169,30 @@ export async function sendLoginOTP(req: IncomingMessage, res: ServerResponse): P
 
 export async function verifyLoginOTP(req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
+        const ip = clientIp(req) || "unknown";
+        const verifyCountIp = await increment("otp-verify-ip", ip, otpSendWindowSeconds);
+        if (verifyCountIp > otpVerifyMaxPerIp) {
+            sendJson(res, 429, { success: false, error: "Too many login attempts" });
+            return;
+        }
         const body = await readJsonBody(req);
         const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
         const otp = typeof body.otp === "string" ? body.otp.trim() : "";
-        if (!isValidEmail(email) || !/^\d{6}$/.test(otp) || !isAuthorizedEmail(email)) { sendJson(res, 401, { success: false, error: "Invalid login code" }); return; }
+        if (!isValidEmail(email) || !/^\d{6}$/.test(otp)) {
+            sendJson(res, 401, { success: false, error: "Invalid login code" });
+            return;
+        }
+        if (await isOtpLocked(email) || !isAuthorizedEmail(email)) {
+            sendJson(res, 401, { success: false, error: "Invalid login code" });
+            return;
+        }
         const expected = await take("otp", email);
-        if (!expected || !timingSafeEqual(expected, otpHash(email, otp))) { sendJson(res, 401, { success: false, error: "Invalid login code" }); return; }
+        if (!expected || !timingSafeEqual(expected, otpHash(email, otp))) {
+            await recordFailedOtp(email, ip);
+            sendJson(res, 401, { success: false, error: "Invalid login code" });
+            return;
+        }
+        await remove("otp-fail-email", email);
         const sessionId = await createSession(email);
         res.writeHead(200, { "Set-Cookie": sessionCookie(sessionId), "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
         res.end(JSON.stringify({ success: true }));
