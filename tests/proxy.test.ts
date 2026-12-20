@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
@@ -57,7 +58,8 @@ describe("proxy", () => {
             res.writeHead(200, { "Content-Type": "text/plain", "Cache-Control": "public, max-age=60" });
             res.end("origin-response");
         });
-        await new Promise<void>((resolve) => originServer.listen(0, "127.0.0.1", resolve));
+        originServer.listen(0, "127.0.0.1");
+        await once(originServer, "listening");
         const originAddress = originServer.address();
         if (!originAddress || typeof originAddress === "string") throw new Error("origin bind failed");
         originUrl = `http://127.0.0.1:${originAddress.port}`;
@@ -66,7 +68,8 @@ describe("proxy", () => {
         await domainManager.addDomain(uncachedHostname, originUrl, { cachePolicy: { defaultTtl: 0, maxTtl: 0 } });
 
         proxyServer = http.createServer((req, res) => void handleRequest(req, res));
-        await new Promise<void>((resolve) => proxyServer.listen(0, "127.0.0.1", resolve));
+        proxyServer.listen(0, "127.0.0.1");
+        await once(proxyServer, "listening");
         const proxyAddress = proxyServer.address();
         if (!proxyAddress || typeof proxyAddress === "string") throw new Error("proxy bind failed");
         proxyPort = proxyAddress.port;
@@ -75,8 +78,8 @@ describe("proxy", () => {
     after(async () => {
         await domainManager.removeDomain(hostname);
         await domainManager.removeDomain(uncachedHostname);
-        await new Promise<void>((resolve, reject) => proxyServer.close((error) => error ? reject(error) : resolve()));
-        await new Promise<void>((resolve, reject) => originServer.close((error) => error ? reject(error) : resolve()));
+        if (proxyServer?.listening) await new Promise<void>((resolve, reject) => proxyServer.close((error) => error ? reject(error) : resolve()));
+        if (originServer?.listening) await new Promise<void>((resolve, reject) => originServer.close((error) => error ? reject(error) : resolve()));
         fs.rmSync(cacheDir, { recursive: true, force: true });
         delete process.env.CACHE_DIR;
         delete process.env.ANALYTICS_FILE;

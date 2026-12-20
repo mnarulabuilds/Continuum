@@ -19,9 +19,9 @@ export type OptimizedImage = {
 };
 
 function parseDimension(value: string | null | undefined): number | undefined {
-    if (!value) return undefined;
-    const parsed = Number.parseInt(value, 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+    if (!value || !/^\d+$/.test(value)) return undefined;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 export function maxImageInputBytes(): number {
@@ -48,7 +48,7 @@ export async function optimizeImage(buffer: Buffer, params: ImageOptimizationPar
         }
         const width = parseDimension(params.width);
         const height = parseDimension(params.height);
-        const quality = parseDimension(params.quality) ?? 80;
+        const quality = Math.min(100, parseDimension(params.quality) ?? 80);
         const accept = Array.isArray(params.accept) ? params.accept.join(",") : params.accept ?? "";
 
         if (width || height) {

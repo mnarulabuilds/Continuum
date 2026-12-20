@@ -28,3 +28,10 @@ describe("image processor limits", () => {
         assert.equal(exceedsImageLimits(tiny, 10_000, 10_000), 10_000 * 10_000 > MAX_IMAGE_INPUT_PIXELS);
     });
 });
+
+it("ignores malformed dimensions and bounds excessive quality", async () => {
+    const input = await sharp({ create: { width: 32, height: 32, channels: 3, background: "#336699" } }).png().toBuffer();
+    const result = await optimizeImage(input, { width: "12px", quality: "200", format: "webp" });
+    assert.equal(result.format, "webp");
+    assert.equal((await sharp(result.buffer).metadata()).width, 32);
+});

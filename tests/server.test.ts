@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, describe, it } from "node:test";
@@ -9,14 +10,15 @@ describe("server routes", () => {
 
     before(async () => {
         server = http.createServer(createRequestHandler());
-        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+        server.listen(0, "127.0.0.1");
+        await once(server, "listening");
         const address = server.address();
         if (!address || typeof address === "string") throw new Error("Unable to bind test server");
         baseUrl = `http://127.0.0.1:${address.port}`;
     });
 
     after(async () => {
-        await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+        if (server?.listening) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     });
 
     it("serves health checks", async () => {

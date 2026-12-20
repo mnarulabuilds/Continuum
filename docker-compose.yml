@@ -2,19 +2,19 @@ services:
   continuum:
     build: .
     ports:
-      - "5000:5000"
+      - "127.0.0.1:${WEB_PORT:-5001}:5000"
     environment:
       - PORT=5000
+      - NODE_ENV=development
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - REDIS_ENABLED=true
-      - SESSION_SECRET=development-only-secret-change-me-32ch
+      - SESSION_SECRET=${SESSION_SECRET:-}
       - ADMIN_EMAIL_ALLOWLIST=admin@example.com
-      - ALLOW_PRIVATE_ORIGINS=true
+      - ALLOW_PRIVATE_ORIGINS=false
     depends_on:
       - redis
     volumes:
-      - ./src:/app/src
       - ./cache-data:/app/cache-data
 
   redis:

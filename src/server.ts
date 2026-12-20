@@ -136,7 +136,7 @@ function startWorker(): void {
     const server = config.https.enabled ? secureServerManager.createServer(handler) : http.createServer(handler);
     if (config.websocket.enabled) wsProxy.initialize(server);
     const port = config.https.enabled ? config.https.port : config.port;
-    server.listen(port, () => logger.info("Continuum worker listening", { port, pid: process.pid }));
+    server.listen(port, process.env.BIND_HOST ?? "0.0.0.0", () => logger.info("Continuum worker listening", { port, pid: process.pid }));
     server.on("error", (error) => { logger.error("Server failure", { error: error.message, port }); process.exitCode = 1; });
     process.on("message", (message) => {
         if (message !== "shutdown") return;

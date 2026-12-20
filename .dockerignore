@@ -1,6 +1,9 @@
 node_modules
 npm-debug.log
 cache-data
+analytics.json
+dist
+coverage
 .git
 .DS_Store
 .agent
